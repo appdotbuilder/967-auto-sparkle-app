@@ -1,31 +1,35 @@
+import { db } from '../db';
+import { bookingsTable } from '../db/schema';
 import { type UpdateBookingStatusInput, type Booking } from '../schema';
+import { eq } from 'drizzle-orm';
 
 export const updateBookingStatus = async (input: UpdateBookingStatusInput): Promise<Booking> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is updating booking status (pending -> confirmed -> in_progress -> completed)
-    // and triggering appropriate WhatsApp notifications based on status changes.
-    // Also handles cancellation with optional notes.
-    return Promise.resolve({
-        id: input.id,
-        order_number: `967AS${input.id}`,
-        customer_id: 0,
-        service_id: 0,
-        vehicle_type: 'sedan' as const,
-        execution_type: 'solo' as const,
-        scheduled_date: new Date(),
-        scheduled_time: '10:00',
-        location_address: 'Placeholder Address',
-        location_lat: 0,
-        location_lng: 0,
-        location_notes: null,
-        distance_km: null,
-        base_price: 0,
-        distance_fee: 0,
-        total_price: 0,
-        payment_method: 'cash' as const,
+  try {
+    // Update booking status and notes with current timestamp
+    const result = await db.update(bookingsTable)
+      .set({
         status: input.status,
         notes: input.notes ?? null,
-        created_at: new Date(),
         updated_at: new Date()
-    } as Booking);
+      })
+      .where(eq(bookingsTable.id, input.id))
+      .returning()
+      .execute();
+
+    if (result.length === 0) {
+      throw new Error(`Booking with id ${input.id} not found`);
+    }
+
+    // Convert numeric fields back to numbers before returning
+    const booking = result[0];
+    return {
+      ...booking,
+      base_price: parseFloat(booking.base_price),
+      distance_fee: parseFloat(booking.distance_fee),
+      total_price: parseFloat(booking.total_price)
+    };
+  } catch (error) {
+    console.error('Booking status update failed:', error);
+    throw error;
+  }
 };

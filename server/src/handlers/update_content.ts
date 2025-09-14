@@ -1,39 +1,71 @@
+import { db } from '../db';
+import { contentPagesTable } from '../db/schema';
 import { type UpdateContentInput, type ContentPage } from '../schema';
+import { eq } from 'drizzle-orm';
 
 export const updateContent = async (input: UpdateContentInput): Promise<ContentPage> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is updating existing CMS content with new localized variants,
-    // managing version history, and handling draft -> published workflow transitions.
-    return Promise.resolve({
-        id: input.id,
-        page_key: 'placeholder',
-        section_key: 'placeholder',
-        field_key: 'placeholder',
-        content_ar: input.content_ar ?? null,
-        content_en: input.content_en ?? null,
-        content_type: 'text',
-        status: input.status ?? 'draft',
-        version: 1,
-        created_at: new Date(),
-        updated_at: new Date()
-    } as ContentPage);
+  try {
+    // Build update object with only provided fields
+    const updateData: Record<string, any> = {
+      updated_at: new Date()
+    };
+
+    if (input.content_ar !== undefined) {
+      updateData['content_ar'] = input.content_ar;
+    }
+
+    if (input.content_en !== undefined) {
+      updateData['content_en'] = input.content_en;
+    }
+
+    if (input.status !== undefined) {
+      updateData['status'] = input.status;
+    }
+
+    // Update the content page
+    const result = await db.update(contentPagesTable)
+      .set(updateData)
+      .where(eq(contentPagesTable.id, input.id))
+      .returning()
+      .execute();
+
+    if (result.length === 0) {
+      throw new Error(`Content page with id ${input.id} not found`);
+    }
+
+    return result[0];
+  } catch (error) {
+    console.error('Content update failed:', error);
+    throw error;
+  }
 };
 
 export const publishContent = async (id: number): Promise<ContentPage> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is promoting content from draft to published status,
-    // incrementing version, and triggering cache invalidation for public website.
-    return Promise.resolve({
-        id,
-        page_key: 'placeholder',
-        section_key: 'placeholder',
-        field_key: 'placeholder',
-        content_ar: null,
-        content_en: null,
-        content_type: 'text',
+  try {
+    // First, get the current content to increment version
+    const [current] = await db.select()
+      .from(contentPagesTable)
+      .where(eq(contentPagesTable.id, id))
+      .execute();
+
+    if (!current) {
+      throw new Error(`Content page with id ${id} not found`);
+    }
+
+    // Update content to published status and increment version
+    const result = await db.update(contentPagesTable)
+      .set({
         status: 'published',
-        version: 2,
-        created_at: new Date(),
+        version: current.version + 1,
         updated_at: new Date()
-    } as ContentPage);
+      })
+      .where(eq(contentPagesTable.id, id))
+      .returning()
+      .execute();
+
+    return result[0];
+  } catch (error) {
+    console.error('Content publish failed:', error);
+    throw error;
+  }
 };
